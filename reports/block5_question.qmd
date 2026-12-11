@@ -1,0 +1,162 @@
+---
+title: "Block 5: Vegetation Greenness and Productivity Across Five FLUXNET Towers"
+author: "Ananya Jangandi"
+date: today
+format:
+  html:
+    toc: true
+    code-fold: true
+    embed-resources: true
+execute:
+  enabled: false
+---
+
+# E1. Research question and hypothesis
+
+## Research question
+
+Does EVI or NDVI follow gross primary production (GPP) through the seasons? Which tower shows the strongest relationship, and when does the relationship appear to weaken?
+
+## Hypothesis
+
+Vegetation greenness, measured by the Normalized Difference Vegetation Index (NDVI) and Enhanced Vegetation Index (EVI), is expected to follow seasonal changes in GPP. However, the strength of this relationship is expected to differ among ecosystems. During periods of water limitation, vegetation greenness and photosynthetic productivity may become less closely coupled. Soil moisture is therefore included as an additional environmental variable to help interpret possible periods of divergence.
+
+## Study sites
+
+The analysis uses five FLUXNET towers representing different vegetation types:
+
+| Site | Country | IGBP vegetation type | Description |
+|---|---|---|---|
+| US-Bar | USA | DBF | Deciduous broadleaf forest |
+| JP-Khw | Japan | ENF | Evergreen needleleaf forest |
+| CH-Aws | Switzerland | GRA | Grassland |
+| SN-Nkr | Senegal | CRO | Cropland |
+| AU-ASM | Australia | SAV | Savanna |
+
+These sites provide a comparison across different ecosystem types and climatic settings. Their different vegetation structures and seasonal dynamics make them useful for examining whether satellite vegetation indices track tower-based productivity consistently. The sites are not a globally representative sample, and differences among sites may reflect several environmental and methodological factors.
+
+# E2. Data provenance
+
+Three datasets were used: FLUXNET daily observations, MODIS vegetation indices, and ERA5-Land soil moisture.
+
+## Data provenance table
+
+| Dataset | Variables used | Spatial resolution | Temporal resolution and period used | Download date | Script / processing | Citation |
+|---|---|---|---|---|---|---|
+| FLUXNET ONEFlux v1.3 | GPP_NT_CUT_USTAR50 | Tower flux footprint | Daily; site records span 2000–2025, with one analysis year per site | December 2026; exact individual date not recorded | FLUXNET Shuttle; daily files extracted from site ZIP files | Five site-specific citations below; Pastorello et al. (2020) |
+| MODIS Terra MOD13Q1 Collection 6.1 | NDVI, EVI | 250 m | 16-day composites; three most recent years retrieved for each tower | December 2026; exact individual date not recorded | `08_modis_ndvi_evi.py`; 9 × 9 pixel window | Didan (2021); ORNL DAAC (2018) |
+| ERA5-Land | `swvl2`, volumetric soil water in layer 2 (7–28 cm) | 0.1° (approximately 9 km) | Hourly downloaded and aggregated to daily means; one calendar year per tower | December 2026; exact individual date not recorded | `09_era5land_swvl2_main.py`; monthly GRIB downloads and nearest-grid-cell extraction | Muñoz-Sabater et al. (2021) |
+
+The analysis years were US-Bar 2023, JP-Khw 2021, CH-Aws 2024, SN-Nkr 2024, and AU-ASM 2025. These years correspond to the final year of the available ERA5-Land soil-moisture record for each site.
+
+## Additional dataset coverage
+
+| Site | MODIS composites in analysis | MODIS first date | MODIS last date | Mean good pixels | ERA5-Land valid daily soil-moisture values |
+|---|---:|---|---|---:|---:|
+| US-Bar | 23 | 2023-01-01 | 2023-12-19 | 70.7 | 365 |
+| JP-Khw | 23 | 2021-01-01 | 2021-12-19 | 75.3 | 365 |
+| CH-Aws | 11 | 2024-06-09 | 2024-11-16 | 63.6 | 366 |
+| SN-Nkr | 19 | 2024-01-01 | 2024-12-18 | 78.8 | 366 |
+| AU-ASM | 23 | 2025-01-01 | 2025-12-19 | 81.0 | 365 |
+
+The number of MODIS composites differs among sites because observations with unsuitable pixel reliability were excluded and missing composites were not interpolated. CH-Aws has only partial-year MODIS coverage in the analysis period.
+
+# E3. Methods
+
+## Data acquisition
+
+Daily FLUXNET files were obtained from the FLUXNET Shuttle for the five selected sites. The daily variable `GPP_NT_CUT_USTAR50` was selected because it was available across all five sites. It represents gross primary production estimated using the nighttime partitioning method, based on `NEE_CUT_USTAR50`, and is reported in g C m⁻² d⁻¹.
+
+MODIS Terra MOD13Q1 Collection 6.1 reflectance data were obtained through the ORNL DAAC MODIS/VIIRS subset web service. Red, near-infrared (NIR), and blue reflectance were used to calculate NDVI and EVI. The script retrieved a 9 × 9 pixel window around each tower and retained pixels with reliability values 0 (good) and 1 (marginal). Pixels with reliability values 2 (snow/ice) and 3 (cloudy) were excluded. The mean index value across retained pixels was calculated for each composite date.
+
+ERA5-Land soil moisture was obtained from the Copernicus Climate Data Store. The original time-series service returned no data for some site requests. To resolve this, the helper script `09_era5land_swvl2_main.py` used the main `reanalysis-era5-land` dataset instead. It downloaded monthly GRIB files for the final available calendar year at each site, extracted the nearest 0.1° grid cell using the tower coordinates, and merged the layer-2 soil-moisture variable (`swvl2`) into the existing ERA5-Land files. The hourly values were aggregated to daily means.
+
+## Data preparation and aggregation
+
+The daily FLUXNET GPP, daily ERA5-Land soil moisture, and 16-day MODIS observations were combined in `10_prepare_analysis.py`. The common analysis period was one calendar year per tower, as listed in the provenance table.
+
+The daily GPP and soil-moisture observations were aggregated to the MODIS 16-day composite periods. Each period was defined from the MODIS composite date through the following 15 days, with the final period clipped at the end of the calendar year. At least eight valid daily observations were required to calculate a period mean for GPP and soil moisture. This threshold represents at least half of a nominal 16-day period. The number of valid daily observations was retained for each period.
+
+Missing values coded as `-9999` were converted to missing values (NA). MODIS composites absent from the source data were not created or interpolated. Periods with insufficient daily observations were retained with missing aggregated values rather than being removed from the dataset.
+
+The analysis was conducted at the 16-day temporal resolution, the coarsest common time step among the datasets. This allowed the satellite indices, tower GPP, and soil moisture to be compared over matching periods.
+
+No direct GPP quality-control variable was available alongside the selected daily GPP variable in the inspected files. The NEE quality variable was therefore not treated as a direct GPP quality flag.
+
+## Statistical analysis
+
+The relationship between NDVI and GPP, and between EVI and GPP, was evaluated separately for each tower using Spearman's rank correlation coefficient (ρ). Spearman correlation was selected to assess monotonic relationships without assuming a linear relationship. The sample size (n) is the number of paired valid 16-day observations for each correlation.
+
+The script `11_analyze_results.py` calculated the correlations and generated a five-panel seasonal figure. The figure displays standardized values (z-scores) of NDVI, EVI, GPP, and soil moisture to compare their relative seasonal patterns. Standardization allows the timing and direction of variation to be compared, but does not compare the absolute magnitudes of the original variables.
+
+# E4. Results
+
+## Seasonal patterns
+
+![Seasonal patterns of standardized NDVI, EVI, GPP, and ERA5-Land layer-2 soil moisture at the five FLUXNET towers. Each variable is standardized as a z-score within the site, so the figure compares relative temporal patterns rather than absolute magnitudes. Original units are NDVI and EVI (unitless), GPP (g C m⁻² d⁻¹), and soil moisture (m³ m⁻³). Missing MODIS composites are shown as gaps and were not interpolated.](../outputs/figures/block5_seasonal_patterns.png)
+
+The seasonal figure shows that the correspondence between vegetation indices and GPP differs among sites. The correlations below quantify these relationships.
+
+## Spearman correlations between vegetation indices and GPP
+
+| Site | Vegetation index | Spearman ρ | n |
+|---|---|---:|---:|
+| US-Bar | NDVI | 0.881 | 20 |
+| US-Bar | EVI | 0.874 | 20 |
+| JP-Khw | NDVI | 0.250 | 22 |
+| JP-Khw | EVI | 0.360 | 22 |
+| CH-Aws | NDVI | 0.145 | 11 |
+| CH-Aws | EVI | 0.664 | 11 |
+| SN-Nkr | NDVI | 0.851 | 19 |
+| SN-Nkr | EVI | 0.865 | 19 |
+| AU-ASM | NDVI | 0.680 | 23 |
+| AU-ASM | EVI | 0.515 | 23 |
+
+The strongest relationship was found between NDVI and GPP at US-Bar (ρ = 0.881, n = 20). At SN-Nkr, both indices also showed strong positive relationships with GPP, with EVI slightly higher than NDVI. At AU-ASM, NDVI had a stronger correlation than EVI. The correlations were weaker at JP-Khw. At CH-Aws, EVI showed a stronger relationship than NDVI, but the sample size was smaller and the MODIS observations covered only part of the year.
+
+# E5. Discussion
+
+The results provide partial support for the hypothesis that vegetation greenness follows seasonal GPP, but the strength of the relationship varies among ecosystems. US-Bar showed the strongest NDVI–GPP relationship (ρ = 0.881), while SN-Nkr also showed strong positive relationships for both indices. In contrast, the relationships were weaker at JP-Khw, and at CH-Aws the EVI relationship was stronger than the NDVI relationship, although only 11 paired observations were available. The seasonal figure allows possible periods of divergence between greenness and productivity to be inspected, but this analysis did not formally identify breakpoint dates or test whether soil moisture caused those divergences. Spatial scale is an important limitation: MODIS pixels are 250 m, the 9 × 9 pixel sampling window covers approximately 2 × 2 km, and ERA5-Land has a much coarser grid of approximately 9 km, whereas a typical eddy-covariance flux footprint is approximately 100 m to 1 km and varies with atmospheric conditions. These scale differences mean that satellite and reanalysis values may represent areas that do not exactly match the vegetation contributing to tower measurements. The analysis also uses only one year per site, and the CH-Aws MODIS record covers only June to November, limiting the seasonal comparisons. Missing MODIS composites and the minimum eight-day coverage requirement further reduce the number of paired observations. Finally, the correlations describe associations rather than causal effects, so longer time series, additional environmental variables, and explicit tests of water limitation would be needed to explain the differences among sites.
+
+# E6. References and acknowledgements
+
+## FLUXNET site data citations
+
+- **US-Bar:** Andrew Richardson and David Hollinger (2026). *AmeriFlux FLUXNET-1F US-Bar Bartlett Experimental Forest*, Version v1.3_r1. AmeriFlux AMP (Dataset). https://doi.org/10.17190/AMF/2006969
+- **JP-Khw:** Hagino, K., Kitamura, K., Kobayashi, M., Kominami, Y., Mizoguchi, Y., Ohnuki, Y., Shimizu, A., Shimizu, T. & Tamai, K. (2026). *Fluxnet Archive Product from Kahoku Experiment watershed, 2000–2021*. FLUXNET. https://hdl.handle.net/11676/ws7GV5BLwsKMaGOsosxNThpD
+- **CH-Aws:** Buchmann, N., Hortnagl, L., Kohonen, K., Zeeman, M., Ghiasi, S., Baur, T. & Meier, P. (2026). *Fluxnet Archive Product from Alp Weissenstein, 2006–2024*. FLUXNET. https://hdl.handle.net/11676/2c8FDF30wAcPfPTgr_PwL3qv
+- **SN-Nkr:** Cournac, L., Jourdan, C., Roupsard, O. & Timouk, F. (2025). *Fluxnet Archive Product from Niakhar, 2018–2024*. FLUXNET. https://hdl.handle.net/11676/X5l5NTHw0ymH6hudWtJMskZe
+- **AU-ASM:** Griebel, A., Cleverly, J., Eamus, D. & Lieff, N. (2026). *Alice Springs Mulga FLUXNET Release 2026_r1*. Version 2026_r1. Terrestrial Ecosystem Research Network (TERN) (Dataset). https://doi.org/10.25901/azz4-x655
+
+## General FLUXNET reference
+
+Pastorello, G. et al. (2020). The FLUXNET2015 dataset and the ONEFlux processing pipeline for eddy covariance data. *Scientific Data*, 7, 225. https://doi.org/10.1038/s41597-020-0534-3
+
+## MODIS references
+
+Didan, K. (2021). *MOD13Q1 MODIS/Terra Vegetation Indices 16-Day L3 Global 250m SIN Grid, Version 061*. NASA LP DAAC. https://doi.org/10.5067/MODIS/MOD13Q1.061
+
+ORNL DAAC (2018). *MODIS Land Product Subsets Web Service*. https://doi.org/10.3334/ORNLDAAC/1557
+
+## ERA5-Land reference
+
+Muñoz-Sabater, J. et al. (2021). ERA5-Land: a state-of-the-art global reanalysis dataset for land applications. *Earth System Science Data*, 13, 4349–4383. https://doi.org/10.5194/essd-13-4349-2021
+
+## FLUXNET acknowledgement
+
+FLUXNET data products were produced and harmonized by eddy covariance regional networks and data processing centers, including AmeriFlux, ChinaFlux, European Fluxes Database, ICOS, JapanFlux, KoFlux, OzFlux, SAEON, and TERN. These products also include a modified version of ERA5 hourly data provided by the Copernicus Climate Change Service.
+
+Funding for the AmeriFlux data service was provided by the U.S. Department of Energy Office of Science.
+
+TERN data are from the TERN Data Discovery Portal: https://portal.tern.org.au/browse/theme
+
+Additional TERN references:
+
+- Beringer, J. et al. (2016). The Australian flux network: first observations of the Australian terrestrial carbon and water cycles. *Biogeosciences*, 13, 5895–5912. https://doi.org/10.5194/bg-13-5895-2016
+- Isaac, P. et al. (2017). OzFlux data: network integration from collection to curation. *Biogeosciences*, 14, 2903–2915. https://doi.org/10.5194/bg-14-2903-2017
+
+Ueyama, M. et al. (2005). https://doi.org/10.5194/essd-17-3807-2025
+
+## Copernicus attribution
+
+Contains modified Copernicus Climate Change Service information (2026).
